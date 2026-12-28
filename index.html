@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mrbd-web-app-capable" content="yes">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- La pagina non puo' inviare niente: nessuna connessione di rete consentita. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src mediastream: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Prova occhiali</title>
+<style>
+  html,body{margin:0;background:#000;color:#fff;font:20px/1.3 system-ui,sans-serif}
+  main{max-width:600px;margin:0 auto;padding:16px;box-sizing:border-box}
+  h1{font-size:24px;margin:0 0 10px}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{font:inherit;font-weight:600;color:#fff;background:#1c1c1e;border:3px solid #555;border-radius:14px;padding:14px 6px}
+  button:focus{outline:none;border-color:#4da3ff;background:#0b3d75}
+  #stato{margin:12px 0 6px;min-height:52px;font-weight:600}
+  #livello{height:14px;background:#222;border-radius:7px;overflow:hidden}
+  #barra{height:100%;width:0;background:#30d158}
+  video{display:none;height:200px;max-width:100%;margin:10px auto 0;border-radius:10px}
+  #info,#ultimo,.nota{font-size:16px;color:#bbb;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Prova microfono e fotocamera</h1>
+  <div class="btns">
+    <button id="mic">Microfono</button>
+    <button id="cam">Fotocamera</button>
+    <button id="both">Insieme</button>
+    <button id="stop">Stop</button>
+  </div>
+  <p id="stato" role="status">Scegli una prova.</p>
+  <div id="livello" aria-hidden="true"><div id="barra"></div></div>
+  <video id="video" autoplay muted playsinline></video>
+  <p id="info"></p>
+  <p id="ultimo"></p>
+  <p class="nota">Audio e immagini non vengono salvati né inviati.</p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MASSIMO = 10 * 60; // secondi: poi si ferma da solo
+const NOMI = { mic: "Microfono", cam: "Fotocamera", both: "Insieme" };
+const ERRORI = {
+  NotFoundError: "Non disponibile per questa pagina (nessuna richiesta di permesso).",
+  NotAllowedError: "Permesso negato.",
+  NotReadableError: "Occupato: chiudi chiamate o altre riprese e riprova.",
+  OverconstrainedError: "Formato richiesto non disponibile."
+};
+let stream = null, richiesta = 0, inizio = 0, orologio = 0, audio = null, quadro = 0, prova = "", sentito = false;
+
+const durata = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+function mostraUltimo() {
+  try { $("ultimo").textContent = localStorage.getItem("ultimaProva") || ""; } catch (e) {}
+}
+// Si ricorda solo l'esito in parole (tipo di prova, durata, motivo dell'arresto).
+function ricorda(testo) {
+  try { localStorage.setItem("ultimaProva", "Ultima: " + testo); } catch (e) {}
+  mostraUltimo();
+}
+
+function ferma(motivo) {
+  richiesta++;
+  clearInterval(orologio);
+  cancelAnimationFrame(quadro);
+  if (audio) { audio.close(); audio = null; }
+  $("barra").style.width = "0";
+  $("video").srcObject = null;
+  $("video").style.display = "none";
+  if (!stream) return;
+  stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  const secondi = Math.round((Date.now() - inizio) / 1000);
+  const voce = prova === "cam" ? "" : (sentito ? ", voce rilevata" : ", nessuna voce rilevata");
+  const testo = NOMI[prova] + " " + durata(secondi) + voce + ", " + motivo;
+  $("stato").textContent = "Fermata. " + testo;
+  ricorda(testo);
+}
+
+function livello(s) {
+  audio = new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  const analisi = audio.createAnalyser();
+  analisi.fftSize = 512;
+  audio.createMediaStreamSource(s).connect(analisi); // non collegato agli altoparlanti
+  const dati = new Uint8Array(analisi.fftSize);
+  (function disegna() {
+    analisi.getByteTimeDomainData(dati);
+    let picco = 0;
+    for (const v of dati) picco = Math.max(picco, Math.abs(v - 128));
+    if (picco > 12) sentito = true;
+    $("barra").style.width = Math.min(100, picco * 2) + "%";
+    quadro = requestAnimationFrame(disegna);
+  })();
+}
+
+async function avvia(tipo) {
+  ferma("nuova prova");
+  const id = richiesta;
+  prova = tipo; sentito = false;
+  $("info").textContent = "";
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("stato").textContent = "Questo browser non offre microfono o fotocamera.";
+    return;
+  }
+  $("stato").textContent = "Richiesta in corso…";
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({ audio: tipo !== "cam", video: tipo !== "mic" });
+  } catch (e) {
+    if (id !== richiesta) return;
+    const testo = (ERRORI[e.name] || "Errore.") + " [" + e.name + "]";
+    $("stato").textContent = testo;
+    ricorda(NOMI[tipo] + ": " + testo);
+    return;
+  }
+  if (id !== richiesta || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
+  stream = s; inizio = Date.now();
+  s.getTracks().forEach(t => t.addEventListener("ended", () => { if (stream === s) ferma("interrotta dagli occhiali"); }));
+  const v = s.getVideoTracks()[0];
+  if (v) {
+    const f = v.getSettings();
+    $("info").textContent = "Video " + f.width + "×" + f.height + ", " + Math.round(f.frameRate || 0) + " fps";
+    $("video").srcObject = s;
+    $("video").style.display = "block";
+  }
+  if (s.getAudioTracks().length) livello(s);
+  const scorri = () => {
+    const secondi = Math.round((Date.now() - inizio) / 1000);
+    const muto = s.getTracks().some(t => t.muted) ? " (in pausa dagli occhiali)" : "";
+    $("stato").textContent = NOMI[tipo] + " attivo: " + durata(secondi) + muto;
+    if (secondi >= MASSIMO) ferma("limite di 10 minuti");
+  };
+  scorri();
+  orologio = setInterval(scorri, 1000);
+}
+
+for (const tipo of ["mic", "cam", "both"]) $(tipo).addEventListener("click", () => avvia(tipo));
+$("stop").addEventListener("click", () => ferma("fermata da te"));
+document.addEventListener("visibilitychange", () => { if (document.hidden) ferma("schermo spento o pagina nascosta"); });
+window.addEventListener("pagehide", () => ferma("pagina chiusa"));
+mostraUltimo();
+$("mic").focus();
+</script>
+</body>
+</html>
