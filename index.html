@@ -19,13 +19,13 @@
   #stato{margin:8px 0 6px;min-height:26px;font-weight:600}
   #livello{height:14px;background:#222;border-radius:7px;overflow:hidden}
   #barra{height:100%;width:0;background:#30d158}
-  video{display:none;height:min(200px,28vh);max-width:100%;margin:8px auto 0;border-radius:10px}
+  #foto{display:none;width:200px;max-width:100%;margin:8px auto 0;border-radius:10px}
   #info,#ultimo,.nota{font-size:16px;color:#bbb;margin:8px 0 0}
 </style>
 </head>
 <body>
 <main>
-  <h1>Prova microfono e fotocamera <small>v3</small></h1>
+  <h1>Prova microfono e fotocamera <small>v4</small></h1>
   <div class="btns">
     <button id="mic">Microfono</button>
     <button id="cam">Fotocamera</button>
@@ -34,16 +34,17 @@
   </div>
   <p id="stato" role="status">Scegli una prova.</p>
   <div id="livello" aria-hidden="true"><div id="barra"></div></div>
-  <video id="video" autoplay muted playsinline></video>
+  <canvas id="foto" width="200" height="150" aria-label="Scatto di controllo"></canvas>
   <p id="info"></p>
   <p id="ultimo"></p>
   <p id="comando" class="nota"></p>
+  <p class="nota">Ogni prova si ferma da sola dopo 15 secondi.</p>
   <p class="nota">Audio e immagini non vengono salvati né inviati.</p>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const MASSIMO = 10 * 60; // secondi: poi si ferma da solo
+const MASSIMO = 15; // secondi: poi si ferma da solo
 const NOMI = { mic: "Microfono", cam: "Fotocamera", both: "Insieme" };
 const ERRORI = {
   NotFoundError: "Non disponibile per questa pagina (nessuna richiesta di permesso).",
@@ -51,7 +52,7 @@ const ERRORI = {
   NotReadableError: "Occupato: chiudi chiamate o altre riprese e riprova.",
   OverconstrainedError: "Formato richiesto non disponibile."
 };
-let stream = null, richiesta = 0, inizio = 0, orologio = 0, audio = null, quadro = 0, prova = "", sentito = false;
+let stream = null, richiesta = 0, inizio = 0, orologio = 0, scadenza = 0, audio = null, misura = 0, prova = "", sentito = false;
 
 const durata = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 function mostraUltimo() {
@@ -66,14 +67,16 @@ function ricorda(testo) {
 function ferma(motivo) {
   richiesta++;
   clearInterval(orologio);
-  cancelAnimationFrame(quadro);
-  if (audio) { audio.close(); audio = null; }
-  $("barra").style.width = "0";
-  $("video").srcObject = null;
-  $("video").style.display = "none";
-  if (!stream) return;
-  stream.getTracks().forEach(t => t.stop());
+  clearTimeout(scadenza);
+  clearInterval(misura);
+  // Prima di tutto si spengono microfono e fotocamera.
+  const attivo = stream;
   stream = null;
+  if (attivo) attivo.getTracks().forEach(t => t.stop());
+  if (audio) { audio.close().catch(() => {}); audio = null; }
+  $("barra").style.width = "0";
+  $("foto").style.display = "none";
+  if (!attivo) return;
   const secondi = Math.round((Date.now() - inizio) / 1000);
   const voce = prova === "cam" ? "" : (sentito ? ", voce rilevata" : ", nessuna voce rilevata");
   const testo = NOMI[prova] + " " + durata(secondi) + voce + ", " + motivo;
@@ -88,14 +91,27 @@ function livello(s) {
   analisi.fftSize = 512;
   audio.createMediaStreamSource(s).connect(analisi); // non collegato agli altoparlanti
   const dati = new Uint8Array(analisi.fftSize);
-  (function disegna() {
+  misura = setInterval(() => { // 5 volte al secondo, per consumare poco
     analisi.getByteTimeDomainData(dati);
     let picco = 0;
     for (const v of dati) picco = Math.max(picco, Math.abs(v - 128));
     if (picco > 12) sentito = true;
     $("barra").style.width = Math.min(100, picco * 2) + "%";
-    quadro = requestAnimationFrame(disegna);
-  })();
+  }, 200);
+}
+
+// Un solo scatto di controllo, senza anteprima continua.
+function scatto(s) {
+  const video = document.createElement("video");
+  video.muted = true; video.playsInline = true; video.srcObject = s;
+  video.addEventListener("loadeddata", () => setTimeout(() => {
+    if (stream === s) {
+      $("foto").getContext("2d").drawImage(video, 0, 0, 200, 150);
+      $("foto").style.display = "block";
+    }
+    video.pause(); video.srcObject = null;
+  }, 500), { once: true });
+  video.play().catch(() => {});
 }
 
 async function avvia(tipo) {
@@ -110,7 +126,10 @@ async function avvia(tipo) {
   $("stato").textContent = "Richiesta in corso…";
   let s;
   try {
-    s = await navigator.mediaDevices.getUserMedia({ audio: tipo !== "cam", video: tipo !== "mic" });
+    s = await navigator.mediaDevices.getUserMedia({
+      audio: tipo !== "cam",
+      video: tipo === "mic" ? false : { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 10, max: 15 } }
+    });
   } catch (e) {
     if (id !== richiesta) return;
     const testo = (ERRORI[e.name] || "Errore.") + " [" + e.name + "]";
@@ -126,18 +145,17 @@ async function avvia(tipo) {
   if (v) {
     const f = v.getSettings();
     $("info").textContent = "Video " + f.width + "×" + f.height + ", " + Math.round(f.frameRate || 0) + " fps";
-    $("video").srcObject = s;
-    $("video").style.display = "block";
+    scatto(s);
   }
   if (s.getAudioTracks().length) livello(s);
   const scorri = () => {
     const secondi = Math.round((Date.now() - inizio) / 1000);
     const muto = s.getTracks().some(t => t.muted) ? " (in pausa dagli occhiali)" : "";
     $("stato").textContent = NOMI[tipo] + " attivo: " + durata(secondi) + muto;
-    if (secondi >= MASSIMO) ferma("limite di 10 minuti");
   };
   scorri();
   orologio = setInterval(scorri, 1000);
+  scadenza = setTimeout(() => ferma("fermata da sola dopo " + MASSIMO + " secondi"), MASSIMO * 1000);
 }
 
 for (const tipo of ["mic", "cam", "both"]) $(tipo).addEventListener("click", () => avvia(tipo));
@@ -148,12 +166,22 @@ $("stop").addEventListener("click", () => {
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) ferma("schermo spento o pagina nascosta"); });
 window.addEventListener("pagehide", () => ferma("pagina chiusa"));
+document.addEventListener("freeze", () => ferma("pagina sospesa"));
+window.addEventListener("blur", () => ferma("pagina non in primo piano"));
 // Frecce: sinistra/destra girano tra tutti i tasti (dall'ultimo si torna al primo),
 // cosi' basta un solo verso di scorrimento; su/giu' cambiano riga o scorrono la pagina.
 // La riga "Ultimo comando" mostra cosa arriva davvero dagli occhiali.
 const TASTI = ["mic", "cam", "both", "stop"];
 document.addEventListener("keydown", e => {
   $("comando").textContent = "Ultimo comando: " + e.key;
+  // Durante una prova il tocco di conferma o indietro ferma sempre.
+  if (stream && (e.key === "Enter" || e.key === "Escape")) {
+    e.preventDefault();
+    const tipo = prova;
+    ferma("fermata da te");
+    $(tipo).focus();
+    return;
+  }
   const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[e.key];
   if (!passo) return;
   e.preventDefault();
