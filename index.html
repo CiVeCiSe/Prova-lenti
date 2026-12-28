@@ -25,7 +25,7 @@
 </head>
 <body>
 <main>
-  <h1>Prova microfono e fotocamera</h1>
+  <h1>Prova microfono e fotocamera <small>v3</small></h1>
   <div class="btns">
     <button id="mic">Microfono</button>
     <button id="cam">Fotocamera</button>
@@ -37,6 +37,7 @@
   <video id="video" autoplay muted playsinline></video>
   <p id="info"></p>
   <p id="ultimo"></p>
+  <p id="comando" class="nota"></p>
   <p class="nota">Audio e immagini non vengono salvati né inviati.</p>
 </main>
 <script>
@@ -119,6 +120,7 @@ async function avvia(tipo) {
   }
   if (id !== richiesta || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
   stream = s; inizio = Date.now();
+  $("stop").focus(); // cosi' basta un tocco per fermare
   s.getTracks().forEach(t => t.addEventListener("ended", () => { if (stream === s) ferma("interrotta dagli occhiali"); }));
   const v = s.getVideoTracks()[0];
   if (v) {
@@ -139,19 +141,26 @@ async function avvia(tipo) {
 }
 
 for (const tipo of ["mic", "cam", "both"]) $(tipo).addEventListener("click", () => avvia(tipo));
-$("stop").addEventListener("click", () => ferma("fermata da te"));
+$("stop").addEventListener("click", () => {
+  const eraAttiva = stream !== null;
+  ferma("fermata da te");
+  if (eraAttiva) $(prova).focus();
+});
 document.addEventListener("visibilitychange", () => { if (document.hidden) ferma("schermo spento o pagina nascosta"); });
 window.addEventListener("pagehide", () => ferma("pagina chiusa"));
-// Frecce (gesti del braccialetto): sinistra/destra e su/giu' nella griglia 2x2;
-// oltre l'ultima riga si scorre la pagina per leggere le scritte sotto.
+// Frecce: sinistra/destra girano tra tutti i tasti (dall'ultimo si torna al primo),
+// cosi' basta un solo verso di scorrimento; su/giu' cambiano riga o scorrono la pagina.
+// La riga "Ultimo comando" mostra cosa arriva davvero dagli occhiali.
 const TASTI = ["mic", "cam", "both", "stop"];
 document.addEventListener("keydown", e => {
+  $("comando").textContent = "Ultimo comando: " + e.key;
   const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[e.key];
   if (!passo) return;
   e.preventDefault();
   let i = TASTI.indexOf(document.activeElement.id);
   if (i < 0) i = 0;
-  const nuovo = i + passo;
+  let nuovo = i + passo;
+  if (Math.abs(passo) === 1) nuovo = (nuovo + TASTI.length) % TASTI.length;
   if (nuovo >= 0 && nuovo < TASTI.length) $(TASTI[nuovo]).focus();
   else window.scrollBy(0, passo > 0 ? 150 : -150);
 });
