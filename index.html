@@ -11,15 +11,15 @@
 <title>Prova occhiali</title>
 <style>
   html,body{margin:0;background:#000;color:#fff;font:20px/1.3 system-ui,sans-serif}
-  main{max-width:600px;margin:0 auto;padding:16px;box-sizing:border-box}
+  main{max-width:600px;margin:0 auto;padding:10px 14px;box-sizing:border-box}
   h1{font-size:24px;margin:0 0 10px}
   .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  button{font:inherit;font-weight:600;color:#fff;background:#1c1c1e;border:3px solid #555;border-radius:14px;padding:14px 6px}
+  button{font:inherit;font-weight:600;color:#fff;background:#1c1c1e;border:3px solid #555;border-radius:14px;padding:10px 6px}
   button:focus{outline:none;border-color:#4da3ff;background:#0b3d75}
-  #stato{margin:12px 0 6px;min-height:52px;font-weight:600}
+  #stato{margin:8px 0 6px;min-height:26px;font-weight:600}
   #livello{height:14px;background:#222;border-radius:7px;overflow:hidden}
   #barra{height:100%;width:0;background:#30d158}
-  video{display:none;height:200px;max-width:100%;margin:10px auto 0;border-radius:10px}
+  video{display:none;height:min(200px,28vh);max-width:100%;margin:8px auto 0;border-radius:10px}
   #info,#ultimo,.nota{font-size:16px;color:#bbb;margin:8px 0 0}
 </style>
 </head>
@@ -142,6 +142,19 @@ for (const tipo of ["mic", "cam", "both"]) $(tipo).addEventListener("click", () 
 $("stop").addEventListener("click", () => ferma("fermata da te"));
 document.addEventListener("visibilitychange", () => { if (document.hidden) ferma("schermo spento o pagina nascosta"); });
 window.addEventListener("pagehide", () => ferma("pagina chiusa"));
+// Frecce (gesti del braccialetto): sinistra/destra e su/giu' nella griglia 2x2;
+// oltre l'ultima riga si scorre la pagina per leggere le scritte sotto.
+const TASTI = ["mic", "cam", "both", "stop"];
+document.addEventListener("keydown", e => {
+  const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[e.key];
+  if (!passo) return;
+  e.preventDefault();
+  let i = TASTI.indexOf(document.activeElement.id);
+  if (i < 0) i = 0;
+  const nuovo = i + passo;
+  if (nuovo >= 0 && nuovo < TASTI.length) $(TASTI[nuovo]).focus();
+  else window.scrollBy(0, passo > 0 ? 150 : -150);
+});
 mostraUltimo();
 $("mic").focus();
 </script>
