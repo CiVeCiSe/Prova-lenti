@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mrbd-web-app-capable" content="yes">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- Pagina finta: non usa microfono né fotocamera e non può inviare niente. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Prova aspetto occhiali</title>
+<style>
+*{box-sizing:border-box}
+:root{--c:255,140,40;--o:.15;--f:21px;--p:700;--r:0,0,0}
+html,body{margin:0;background:#000;color:#fff}
+body{font:var(--p) var(--f)/1.25 system-ui,sans-serif}
+main{width:100%;max-width:600px;height:100vh;max-height:600px;margin:0 auto;padding:8px 12px;overflow:hidden}
+section{height:100%;display:flex;flex-direction:column;gap:7px;min-height:0;overflow-y:auto;scrollbar-width:none;padding:3px}
+[hidden]{display:none!important}
+button,textarea,.vetro{font:inherit;color:#fff;border:3px solid rgb(var(--c));border-radius:18px;
+ background:linear-gradient(160deg,rgba(255,255,255,calc(var(--o)*.38)),rgba(var(--c),calc(var(--o)*.62)) 38%,rgba(var(--c),calc(var(--o)*.30)));
+ box-shadow:inset 0 2px 0 rgba(255,255,255,.55)}
+button{padding:5px 4px;min-height:46px;cursor:pointer}
+button:focus,textarea:focus,#testo:focus{outline:4px solid #fff;outline-offset:-1px}
+button[aria-pressed=true]{border-color:#fff}
+.riga{display:flex;gap:7px;align-items:stretch;flex:none}
+.riga>*{flex:1;min-width:0}
+.riga>.stretto{flex:0 0 74px}
+.riga>.nome{align-self:center;flex:0 0 36%}
+.riga>.val{align-self:center;text-align:center}
+.riga>.titolo{align-self:center}
+.punto{display:inline-block;width:14px;height:14px;border-radius:50%;background:rgb(var(--c));margin-right:9px}
+.nota{font-size:15px;font-weight:600;color:#bbb;flex:none;margin:0}
+#testo{flex:1;min-height:60px;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:8px;border-radius:18px}
+.detto{flex:none;padding:7px 13px;background:rgb(var(--r));border-radius:18px}
+body:not(.sfondo) .detto{background:linear-gradient(160deg,rgba(255,255,255,calc(var(--o)*.38)),rgba(var(--c),calc(var(--o)*.62)) 38%,rgba(var(--c),calc(var(--o)*.30)))}
+.detto small{display:block;font-size:.72em}
+#menu{justify-content:center;gap:14px}
+#menu button{min-height:84px;flex:none}
+/* tastiera: 10 colonne di lettere, uno spazio, 3 di numeri */
+#tasti{display:grid;grid-template-columns:repeat(10,1fr) 8px repeat(3,1fr);gap:4px;flex:none}
+#tasti button{min-height:44px;padding:0;border-width:2px;border-radius:9px;font-size:min(var(--f),23px)}
+#tastiera{font-size:min(var(--f),23px)}
+#scritto{flex:none;height:78px;overflow-y:auto;padding:5px 10px;white-space:pre-wrap;overflow-wrap:anywhere;background:rgb(var(--r))}
+#cursore{display:inline-block;width:3px;height:1.1em;margin:0 -1px;background:#fff;vertical-align:text-bottom}
+textarea{flex:none;width:100%;height:50px;resize:none;padding:9px 12px}
+textarea::placeholder{color:#fff}
+.consigliata{border-style:dashed}
+</style>
+</head>
+<body>
+<main>
+<section id="menu">
+ <button data-v="chiamata">Chiamata (finta)</button>
+ <button data-v="tastiera">Tastiera</button>
+ <button data-v="impostazioni">Impostazioni</button>
+ <p class="nota">Pagina di prova: tutto è finto. Niente microfono, niente risposte vere, niente viene inviato.</p>
+</section>
+
+<section id="chiamata" hidden>
+ <div class="riga"><div class="titolo"><span class="punto"></span><span id="stato">Microfono acceso</span></div><button class="stretto" data-v="impostazioni" aria-label="Impostazioni">⚙</button></div>
+ <div id="testo" tabindex="0">
+  <div class="vetro detto" style="margin-left:56px"><small>Tu</small>Che cosa posso cucinare con riso e zucchine?</div>
+  <div class="vetro detto" style="margin-right:28px"><small>Risposta</small>Puoi fare un risotto alle zucchine. Soffriggi un po' di cipolla, aggiungi le zucchine a dadini, poi il riso e il brodo poco alla volta.</div>
+  <div class="vetro detto" style="margin-left:56px"><small>Tu</small>E quanto tempo ci vuole?</div>
+  <div class="vetro detto" style="margin-right:28px"><small>Risposta</small>Circa mezz'ora in tutto, di cui diciotto minuti di cottura del riso.</div>
+ </div>
+ <div class="riga" id="barra-volume" hidden><button class="stretto" data-volume="-1" aria-label="Abbassa">−</button><div class="val" data-valore="volume"></div><button class="stretto" data-volume="1" aria-label="Alza">+</button><button id="fatto">Fatto</button></div>
+ <div class="riga" id="barra-chiamata"><button id="volume">🔊 Volume</button><button id="mic" style="min-height:80px;flex:1.3">🎙 Spegni</button><button data-v="menu">✕ Chiudi</button></div>
+</section>
+
+<section id="impostazioni" hidden>
+ <div class="riga"><div class="titolo">Impostazioni</div><button data-indietro>Indietro</button></div>
+ <div class="riga" data-k="volume"><div class="nome">Volume</div></div>
+ <div class="riga" data-k="f"><div class="nome">Grandezza</div></div>
+ <div class="riga" data-k="p"><div class="nome">Spessore</div></div>
+ <div class="riga" data-k="o"><div class="nome">Vetro</div></div>
+ <div>Colore: <span data-nome="colore"></span></div>
+ <div class="riga" data-scelta="colore"></div>
+ <div>Sfondo risposte: <span data-nome="sfondo"></span></div>
+ <div class="riga" data-scelta="sfondo"></div>
+ <div>Modello (finto)</div>
+ <div class="riga" data-scelta="modello"></div>
+ <div>Credito (numeri inventati)<br>Oggi restano 0,98 $<br>Mese: restano 7,62 $</div>
+</section>
+
+<section id="tastiera" hidden>
+ <div class="riga"><button class="risposta">Sì</button><button class="risposta">No</button><button class="risposta">Continua</button><button data-indietro>✕ Chiudi</button></div>
+ <div class="riga"><button class="risposta consigliata">Spiega meglio</button><button class="risposta consigliata">Fammi un esempio</button></div>
+ <div class="vetro" id="scritto" aria-live="polite"></div>
+ <div class="riga"><button data-c="-p">◀ parola</button><button data-c="-1">◀</button><button data-c="1">▶</button><button data-c="p">parola ▶</button></div>
+ <div id="tasti"></div>
+ <div class="riga"><button id="parla">🎙 Parla (finto)</button><button id="svuota">Svuota</button><button id="manda">Manda (finto)</button></div>
+ <textarea id="meta" rows="1" placeholder="Tocca qui: tastiera e dettatura Meta" aria-label="Campo per tastiera e dettatura Meta"></textarea>
+ <p class="nota" id="esito">I tasti «consigliate» (tratteggiati) sono esempi.</p>
+</section>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),tutti=s=>[...document.querySelectorAll(s)];
+const radice=document.documentElement.style;
+
+// --- impostazioni, ricordate solo in questo browser ---
+const LIVELLI={volume:{v:[30,50,70,85,100],t:x=>x+"%"},
+ f:{v:[18,21,25,29],t:x=>({18:"Piccola",21:"Normale",25:"Grande",29:"Enorme"})[x],css:x=>x+"px"},
+ p:{v:[500,700,850],t:x=>({500:"Sottile",700:"Grasso",850:"Extra"})[x],css:x=>x},
+ o:{v:[0,15,30,45,60],t:x=>x+"%",css:x=>x/100}};
+const SCELTE={colore:[["Arancione","255,140,40"],["Azzurro","60,170,255"],["Verde","60,210,120"],["Viola","165,110,255"],["Rosa","255,90,160"],["Bianco","225,230,240"]],
+ sfondo:[["Nessuno",""],["Blu scuro","10,28,95"],["Viola scuro","48,14,72"],["Verde scuro","0,48,34"]],
+ modello:[["Haiku",""],["Sonnet",""],["Opus",""]]};
+const stato={volume:2,f:1,p:1,o:1,colore:0,sfondo:0,modello:0};
+try{const s=JSON.parse(localStorage.getItem("prova-aspetto"));for(const k in stato){const n=(LIVELLI[k]?LIVELLI[k].v:SCELTE[k]).length;if(Number.isInteger(s[k])&&s[k]>=0&&s[k]<n)stato[k]=s[k]}}catch(e){}
+function applica(){
+ for(const [k,l] of Object.entries(LIVELLI)){const x=l.v[stato[k]];tutti('[data-valore="'+k+'"]').forEach(e=>e.textContent=l.t(x));if(l.css)radice.setProperty("--"+k,l.css(x))}
+ radice.setProperty("--c",SCELTE.colore[stato.colore][1]);
+ const r=SCELTE.sfondo[stato.sfondo][1];document.body.classList.toggle("sfondo",!!r);radice.setProperty("--r",r||"0,0,0");
+ for(const k in SCELTE){tutti('[data-nome="'+k+'"]').forEach(e=>e.textContent=SCELTE[k][stato[k]][0]);
+  tutti('[data-scelta="'+k+'"] button').forEach((b,i)=>{const si=i===stato[k];b.setAttribute("aria-pressed",si);
+   b.textContent=k==="modello"?SCELTE[k][i][0]+(si?" ✓":""):si?"✓":""})}
+ try{localStorage.setItem("prova-aspetto",JSON.stringify(stato))}catch(e){}
+}
+const cambia=(k,d)=>{stato[k]=Math.max(0,Math.min(LIVELLI[k].v.length-1,stato[k]+d));applica()};
+for(const k in LIVELLI){const riga=$('.riga[data-k="'+k+'"]');
+ const tasto=(t,d)=>{const b=document.createElement("button");b.className="stretto";b.textContent=t;b.setAttribute("aria-label",k+" "+t);b.onclick=()=>cambia(k,d);return b};
+ const val=document.createElement("div");val.className="val";val.dataset.valore=k;riga.append(tasto("−",-1),val,tasto("+",1))}
+for(const k in SCELTE){SCELTE[k].forEach(([n,c],i)=>{const b=document.createElement("button");b.setAttribute("aria-label",n);
+ if(k==="colore"){b.style.borderColor="rgb("+c+")";b.style.background="rgba("+c+",.55)"}
+ if(k==="sfondo")b.style.background=c?"rgb("+c+")":"#000";
+ b.onclick=()=>{stato[k]=i;applica()};$('[data-scelta="'+k+'"]').append(b)})}
+
+// --- schermate: «indietro» degli occhiali torna a quella prima ---
+const PRIMO={menu:"#menu button",chiamata:"#mic",impostazioni:"#impostazioni button",tastiera:"#meta"};
+let vista="menu";
+function mostra(v){vista=v;for(const k in PRIMO)$("#"+k).hidden=k!==v;$("#"+v).scrollTop=0;volume(false);
+ (v==="tastiera"?$("#tasti button"):$(PRIMO[v])).focus({preventScroll:true})}
+function vai(v){if(v===vista)return;if(v==="menu"){if(history.state&&history.state.n)history.go(-history.state.n);else mostra("menu");return}
+ history.pushState({v,n:((history.state&&history.state.n)||0)+1},"");mostra(v)}
+addEventListener("popstate",e=>mostra(e.state&&e.state.v||"menu"));
+tutti("[data-v]").forEach(b=>b.onclick=()=>vai(b.dataset.v));
+tutti("[data-indietro]").forEach(b=>b.onclick=()=>history.back());
+
+// --- chiamata finta ---
+let acceso=true;
+function volume(si){$("#barra-volume").hidden=!si;$("#barra-chiamata").hidden=si}
+$("#mic").onclick=()=>{acceso=!acceso;$("#stato").textContent=acceso?"Microfono acceso":"Microfono spento";$("#mic").textContent=acceso?"🎙 Spegni":"🎙 Accendi";$(".punto").style.opacity=acceso?1:.2};
+$("#volume").onclick=()=>{volume(true);$('[data-volume="1"]').focus()};
+$("#fatto").onclick=()=>{volume(false);$("#volume").focus()};
+tutti("[data-volume]").forEach(b=>b.onclick=()=>cambia("volume",+b.dataset.volume));
+
+// --- tastiera ---
+let testo="",pos=0,maiuscole=false;
+function disegna(){
+ const c=document.createElement("span");c.id="cursore";
+ $("#scritto").replaceChildren(testo.slice(0,pos),c,testo.slice(pos));
+ $("#meta").value=testo;c.scrollIntoView&&($("#scritto").scrollTop=Math.max(0,c.offsetTop-$("#scritto").offsetTop-40));
+}
+function metti(t){testo=testo.slice(0,pos)+t+testo.slice(pos);pos+=t.length;disegna()}
+function parola(d){
+ const re=/\S+/g;let m,inizi=[0];while((m=re.exec(testo)))inizi.push(m.index);inizi.push(testo.length);
+ return d<0?Math.max(0,...inizi.filter(i=>i<pos)):Math.min(testo.length,...inizi.filter(i=>i>pos));
+}
+const RIGHE=["qwertyuiop|789","asdfghjkl'|456","zxcvbnm,.?|123"];
+function tasto(t,fa,colonne,etichetta){const b=document.createElement("button");b.textContent=t;if(colonne)b.style.gridColumn="span "+colonne;if(etichetta)b.setAttribute("aria-label",etichetta);b.onclick=fa||(()=>metti(maiuscole?b.textContent.toUpperCase():b.textContent.toLowerCase()));$("#tasti").append(b);return b}
+const spazio=()=>$("#tasti").append(document.createElement("i"));
+for(const r of RIGHE){const [l,n]=r.split("|");for(const x of l)tasto(x);spazio();for(const x of n)tasto(x)}
+for(const x of "èéàòùì")tasto(x);
+const maiu=tasto("⇧",()=>{maiuscole=!maiuscole;maiu.setAttribute("aria-pressed",maiuscole);
+ tutti("#tasti button").forEach(b=>{if(/^\p{L}$/u.test(b.textContent))b.textContent=maiuscole?b.textContent.toUpperCase():b.textContent.toLowerCase()})},0,"Maiuscole");
+tasto("spazio",()=>metti(" "),3);spazio();
+tasto("⌫",()=>{if(pos){testo=testo.slice(0,pos-1)+testo.slice(pos);pos--;disegna()}},0,"Cancella");tasto("0");tasto(":");
+tutti("[data-c]").forEach(b=>b.onclick=()=>{const c=b.dataset.c;pos=c==="p"?parola(1):c==="-p"?parola(-1):Math.max(0,Math.min(testo.length,pos+ +c));disegna()});
+tutti(".risposta").forEach(b=>b.onclick=()=>metti((pos&&!/\s$/.test(testo.slice(0,pos))?" ":"")+b.textContent));
+$("#parla").onclick=()=>metti((pos&&!/\s$/.test(testo.slice(0,pos))?" ":"")+"domani passo alle nove");
+$("#svuota").onclick=()=>{testo="";pos=0;disegna()};
+$("#manda").onclick=()=>{$("#esito").textContent=testo.trim()?"Inviato per finta (non parte niente): "+testo:"Non c'è testo da mandare.";testo="";pos=0;disegna()};
+$("#meta").oninput=$("#meta").onchange=e=>{if(e.target.value===testo)return;testo=e.target.value;pos=testo.length;
+ const v=testo;disegna();$("#esito").textContent="Dal campo Meta: "+v.length+" caratteri."};
+
+// --- frecce: si va al comando più vicino in quella direzione ---
+const comandi=()=>tutti("#"+vista+" button, #"+vista+" textarea, #"+vista+" [tabindex]").filter(e=>e.getClientRects().length);
+addEventListener("keydown",e=>{
+ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();
+ const qui=document.activeElement,l=comandi();
+ if(qui.id==="testo"&&d[1]){const fine=qui.scrollTop+qui.clientHeight>=qui.scrollHeight-2;if(d[1]<0?qui.scrollTop>0:!fine){qui.scrollBy(0,d[1]*90);return}}
+ if(!l.includes(qui)){l[0]&&l[0].focus();return}
+ const a=qui.getBoundingClientRect();let meglio=null,punti=Infinity;
+ for(const x of l){if(x===qui)continue;const b=x.getBoundingClientRect();
+  const avanti=d[0]>0?b.left-a.right:d[0]<0?a.left-b.right:d[1]>0?b.top-a.bottom:a.top-b.bottom;if(avanti<-6)continue;
+  const fuori=d[0]?Math.max(0,b.top-a.bottom,a.top-b.bottom):Math.max(0,b.left-a.right,a.left-b.right);
+  if(d[0]&&fuori>0)continue;
+  const centro=d[0]?Math.abs(a.top+a.bottom-b.top-b.bottom):Math.abs(a.left+a.right-b.left-b.right);
+  const p=Math.max(0,avanti)*4+fuori*2+centro/10;if(p<punti){punti=p;meglio=x}}
+ if(!meglio){const i=l.indexOf(qui);meglio=l[(i+(d[0]+d[1])+l.length)%l.length]}   // in fondo si gira
+ meglio.focus({preventScroll:true});meglio.scrollIntoView({block:"nearest"});
+});
+history.replaceState({v:"menu",n:0},"");applica();disegna();mostra("menu");
+</script>
+</body>
+</html>
